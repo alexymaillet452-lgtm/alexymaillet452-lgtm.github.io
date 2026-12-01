@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Filament">
+<title>Stock filament</title>
+<style>
+/* Une colonne mobile : total, bouton Scanner, étagère de bobines, fiche en panneau */
+:root{--bg:#eef1f0;--card:#fff;--ink:#15201d;--mute:#586762;--line:#d3dcd9;--accent:#0b6e5f;--on-accent:#fff;--add:#1c7c3c;--remove:#b5472b;--warn:#8a5a00;--warn-bg:#fff0c9;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1514;--card:#19211f;--ink:#e8efed;--mute:#9aaba6;--line:#2c3835;--accent:#4cc3ac;--on-accent:#06201b;--add:#5ccf7e;--remove:#f08a6c;--warn:#ffd479;--warn-bg:#3a2d0b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1514;--card:#19211f;--ink:#e8efed;--mute:#9aaba6;--line:#2c3835;--accent:#4cc3ac;--on-accent:#06201b;--add:#5ccf7e;--remove:#f08a6c;--warn:#ffd479;--warn-bg:#3a2d0b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font)}
+main{max-width:520px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.2rem;margin:0;overflow-wrap:anywhere}
+.total{font-size:2.4rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.mute{color:var(--mute);font-size:.9rem}
+button,.btn{font:600 1rem var(--font);min-height:48px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-align:center}
+button:focus-visible,.btn:focus-within,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.scan{display:block;font-size:1.15rem;padding:16px;position:relative}
+.scan input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.item{width:100%;display:flex;align-items:center;gap:12px;text-align:left}
+.spool{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid var(--line);background:radial-gradient(circle,var(--card) 0 26%,var(--line) 27% 33%,var(--c) 34%)}
+.item .n{flex:1;min-width:0;overflow-wrap:anywhere}.item small{display:block;color:var(--mute);font-weight:400}
+.kg{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.low{display:inline-block;background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:1px 7px;font-size:.78rem}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(--mute)}
+input[type=text],input[type=search]{font:1rem var(--font);min-height:48px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+input[type=color]{width:100%;height:48px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.quick button{min-height:96px;font-size:1.7rem;color:var(--card);border:0}
+.quick .minus{background:var(--remove)}.quick .plus{background:var(--add)}
+summary{cursor:pointer;min-height:44px;line-height:44px}details>*:not(summary){margin-bottom:10px}
+#msg{position:sticky;top:8px;z-index:2;background:var(--ink);color:var(--bg);border-radius:10px;padding:12px}
+img.label{width:100%;max-width:320px;align-self:center;background:#fff;border-radius:8px}
+.danger{color:var(--remove)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div id="msg" role="status" hidden></div>
+
+  <section id="home">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div><h1>Stock filament</h1><div class="total" id="total">…</div><div class="mute" id="count">Chargement du stock</div></div>
+      <label class="btn primary scan">Scanner un QR code<input id="scan" type="file" accept="image/*" capture="environment" disabled></label>
+      <input id="search" type="search" placeholder="Chercher (PLA, noir…)" aria-label="Chercher un filament">
+      <ul id="list"></ul>
+      <div class="row"><button id="new" disabled>Ajouter une référence</button><button id="sheet" hidden>Toutes les étiquettes</button></div>
+      <div class="row"><button id="backup">Sauvegarder</button><label class="btn scan" style="font-size:1rem;padding:10px">Restaurer<input id="restore" type="file" accept=".json,application/json"></label></div>
+      <button id="restore-ok" class="danger" hidden>Remplacer mon stock par cette sauvegarde</button>
+    </div>
+  </section>
+
+  <form id="form" class="panel" hidden>
+    <h2>Nouvelle référence</h2>
+    <label>Matière<input id="f-mat" type="text" list="mats" required maxlength="30" placeholder="PLA, PETG…"></label>
+    <datalist id="mats"><option>PLA</option><option>PLA Mat</option><option>PETG</option><option>ABS</option><option>ASA</option><option>TPU</option></datalist>
+    <label>Couleur<input id="f-name" type="text" required maxlength="30" placeholder="Noir"></label>
+    <label>Teinte affichée<input id="f-color" type="color" value="#222222"></label>
+    <label>Marque (facultatif)<input id="f-brand" type="text" maxlength="30"></label>
+    <label>Stock actuel en kg<input id="f-kg" type="text" inputmode="decimal" value="1" required></label>
+    <div class="row"><button type="button" data-home>Annuler</button><button class="primary">Créer</button></div>
+  </form>
+
+  <section id="detail" class="panel" hidden>
+    <button data-home>← Retour au stock</button>
+    <div><h2 id="d-title"></h2><div class="mute" id="d-brand"></div><div class="total" id="d-kg"></div></div>
+    <div class="row quick"><button class="minus" data-d="-1000">−1 kg</button><button class="plus" data-d="1000">+1 kg</button></div>
+    <details><summary>Autre quantité</summary>
+      <label>Quantité en kg<input id="qty" type="text" inputmode="decimal" value="0,5"></label>
+      <div class="row"><button id="q-remove">Retirer</button><button id="q-add">Ajouter</button></div>
+    </details>
+    <div id="d-hist" class="mute"></div>
+    <div class="row"><button id="d-label">Étiquette QR</button><button id="d-del" class="danger">Supprimer</button></div>
+    <img id="d-img" class="label" alt="Étiquette QR du filament" hidden>
+    <button id="d-save" hidden>Enregistrer l'image</button>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+const APP_URL = location.href.split("#")[0];
+const $ = id => document.getElementById(id);
+let db = null, dl = null, items = [], current = null, busy = false, pending = location.hash;
+
+const parseG = s => { const t = String(s).trim().replace(",", "."); return /^\d+(\.\d{1,3})?$|^\.\d{1,3}$/.test(t) ? Math.round(parseFloat(t) * 1000) : NaN; };
+const fmt = g => (g / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 3}) + " kg";
+const title = f => f.mat + " " + f.name;
+const safeColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : "#888888";
+const find = id => items.find(f => f.id === id);
+let msgTimer;
+function say(t){ const m = $("msg"); m.textContent = t; m.hidden = false; clearTimeout(msgTimer); msgTimer = setTimeout(() => m.hidden = true, 5000); }
+function show(v){ for (const s of ["home","form","detail"]) $(s).hidden = s !== v; scrollTo(0,0); }
+function goHome(){ current = null; if (location.hash) history.replaceState(null, "", "#stock"); show("home"); }
+
+function render(){
+  $("total").textContent = fmt(items.reduce((a,f) => a + f.g, 0));
+  $("count").textContent = items.length ? items.length + (items.length > 1 ? " références en stock" : " référence en stock") : "Aucune référence. Ajoute ton premier filament.";
+  const q = $("search").value.trim().toLowerCase();
+  $("list").replaceChildren(...items.filter(f => (title(f) + " " + f.brand).toLowerCase().includes(q)).map(f => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.className = "item";
+    const s = document.createElement("span"); s.className = "spool"; s.style.setProperty("--c", safeColor(f.color));
+    const n = document.createElement("span"); n.className = "n"; n.textContent = title(f);
+    const sm = document.createElement("small"); sm.textContent = f.brand; n.append(sm);
+    const k = document.createElement("span"); k.className = "kg"; k.textContent = fmt(f.g);
+    if (f.g <= 500) { const w = document.createElement("small"); w.className = "low"; w.textContent = f.g ? "Stock bas" : "Vide"; k.append(document.createElement("br"), w); }
+    b.append(s, n, k); b.onclick = () => open(f.id); li.append(b); return li;
+  }));
+  $("sheet").hidden = !items.length || !dl;
+  if (current) fill();
+}
+
+function open(id){
+  if (!find(id)) return say("Ce filament n'existe plus dans le stock.");
+  current = id; $("qty").value = "0,5"; document.querySelector("details").open = false;
+  $("d-img").hidden = $("d-save").hidden = true; delArmed(false); fill(); show("detail");
+}
+function fill(){
+  const f = find(current); if (!f) return goHome();
+  $("d-title").textContent = title(f); $("d-brand").textContent = f.brand; $("d-kg").textContent = fmt(f.g);
+  const h = (f.hist || []).slice(0,6).map(e => { const p = document.createElement("div"); p.textContent = new Date(e.t).toLocaleDateString("fr-FR") + " : " + (e.d > 0 ? "+ " : "− ") + fmt(Math.abs(e.d)); return p; });
+  $("d-hist").replaceChildren(...h);
+}
+function lock(v){ busy = v; document.querySelectorAll("[data-d],#q-add,#q-remove").forEach(b => b.disabled = v); }
+async function move(d){
+  const id = current;
+  if (busy || !id) return;
+  lock(true);
+  try {
+    const ref = db.doc("filaments/" + id), snap = await ref.get();
+    if (!snap.exists) return say("Ce filament n'existe plus.");
+    const f = snap.data();
+    if (f.g + d < 0) return say("Impossible : il ne reste que " + fmt(f.g) + ".");
+    const next = {g: f.g + d, hist: [{t: Date.now(), d}, ...(f.hist || [])].slice(0,20)};
+    await ref.update(next);
+    const local = find(id); if (local) { items[items.indexOf(local)] = {...local, ...next}; render(); }
+    say((d > 0 ? "Ajouté " : "Retiré ") + fmt(Math.abs(d)) + ". Il reste " + fmt(f.g + d) + ".");
+  } catch (e) { say("L'enregistrement a échoué. Vérifie ta connexion et réessaie."); }
+  finally { lock(false); }
+}
+document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => move(Number(b.dataset.d)));
+function custom(sign){ const g = parseG($("qty").value); if (!(g > 0)) return say("Indique une quantité en kg, par exemple 0,5."); move(sign * g); }
+$("q-add").onclick = () => custom(1);
+$("q-remove").onclick = () => custom(-1);
+document.querySelectorAll("[data-home]").forEach(b => b.onclick = goHome);
+$("search").oninput = render;
+$("new").onclick = () => show("form");
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const g = parseG($("f-kg").value), mat = $("f-mat").value.trim(), name = $("f-name").value.trim();
+  if (!mat || !name || !(g >= 0)) return say("Remplis la matière, la couleur et un stock en kg (ex. 1 ou 0,5).");
+  const btn = e.submitter; if (btn) btn.disabled = true;
+  try {
+    const ref = db.collection("filaments").doc();
+    const data = {mat, name, color: $("f-color").value, brand: $("f-brand").value.trim(), g, hist: []};
+    await ref.set(data);
+    if (!find(ref.id)) items.push({id: ref.id, ...data});
+    $("form").reset(); render(); open(ref.id); say("Référence créée. Tu peux faire son étiquette QR.");
+  } catch (err) { say("La référence n'a pas été créée. Réessaie."); }
+  finally { if (btn) btn.disabled = false; }
+};
+
+let armed = false;
+function delArmed(v){ armed = v; $("d-del").textContent = v ? "Confirmer la suppression" : "Supprimer"; }
+$("d-del").onclick = async () => {
+  if (!armed) return delArmed(true);
+  try { await db.doc("filaments/" + current).delete(); goHome(); say("Référence supprimée."); }
+  catch (e) { say("La suppression a échoué. Réessaie."); }
+};
+
+/* ---------- Étiquettes ---------- */
+function drawLabel(ctx, f, x, y){
+  const q = qrcode(0, "M"); q.addData(APP_URL + "#f-" + f.id); q.make();
+  const n = q.getModuleCount(), cell = Math.floor(520 / (n + 8)), size = cell * n, ox = x + (600 - size) / 2;
+  ctx.fillStyle = "#fff"; ctx.fillRect(x, y, 600, 700);
+  ctx.fillStyle = "#000";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r,c)) ctx.fillRect(ox + c*cell, y + 50 + r*cell, cell, cell);
+  ctx.textAlign = "center"; ctx.font = "bold 44px sans-serif"; ctx.fillText(title(f), x + 300, y + 620, 560);
+  ctx.font = "30px sans-serif"; ctx.fillText(f.brand || "", x + 300, y + 665, 560);
+  ctx.strokeStyle = "#bbb"; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, 598, 698);
+}
+function canvas(w,h){ const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0,0,w,h); return [c,x]; }
+async function save(c, filename){
+  try { const blob = await new Promise(r => c.toBlob(r, "image/png")); await dl.save({filename, data: blob}); }
+  catch (e) { say("Image non enregistrée. Réessaie, ou garde le doigt appuyé sur l'étiquette."); }
+}
+let labelCanvas = null;
+$("d-label").onclick = () => {
+  const f = find(current);
+  if (typeof qrcode !== "function") return say("Le générateur de QR code n'a pas chargé. Recharge la page.");
+  const [c,x] = canvas(600,700); drawLabel(x, f, 0, 0); labelCanvas = c;
+  $("d-img").src = c.toDataURL("image/png"); $("d-img").hidden = false; $("d-save").hidden = !dl;
+};
+$("d-save").onclick = () => save(labelCanvas, "etiquette-" + title(find(current)).replace(/[^\p{L}\p{N}]+/gu, "-") + ".png");
+$("sheet").onclick = () => {
+  if (typeof qrcode !== "function") return say("Le générateur de QR code n'a pas chargé. Recharge la page.");
+  const cols = 4, rows = Math.ceil(items.length / cols);
+  if (rows > 20) return say("Trop de références pour une seule image. Fais les étiquettes une par une.");
+  const [c,x] = canvas(cols*600, Math.max(rows,5)*700);
+  items.forEach((f,i) => drawLabel(x, f, (i % cols)*600, Math.floor(i / cols)*700));
+  save(c, "etiquettes-filament.png");
+};
+
+/* ---------- Scan par photo ---------- */
+$("scan").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  if (typeof jsQR !== "function") return say("Le lecteur de QR code n'a pas chargé. Recharge la page.");
+  say("Lecture de la photo…");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    let text = null;
+    for (const max of [1600, 1000, 640, 400]) {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width*k), h = Math.round(img.height*k);
+      const [,x] = canvas(w,h); x.drawImage(img, 0, 0, w, h);
+      const r = jsQR(x.getImageData(0,0,w,h).data, w, h);
+      if (r && r.data) { text = r.data; break; }
+    }
+    const m = text && text.match(/#f-([A-Za-z0-9_-]+)/);
+    if (!text) return say("QR code illisible. Reprends la photo de plus près, bien nette.");
+    if (!m) return say("Ce QR code ne vient pas de ton stock.");
+    $("msg").hidden = true; open(m[1]);
+  } catch (err) { say("Impossible de lire cette photo. Réessaie."); }
+  finally { URL.revokeObjectURL(url); }
+};
+
+function fromHash(h){ const m = String(h).match(/^#f-([A-Za-z0-9_-]+)$/); if (m) open(m[1]); }
+addEventListener("hashchange", () => fromHash(location.hash));
+
+/* ---------- Stock enregistré sur le téléphone ---------- */
+const KEY = "stock-filament-v1", SEED = {"pb-10100":{"mat":"PLA Basic","name":"Jade White (10100)","color":"#ffffff","brand":"Bambu Lab","g":0,"hist":[]},"pb-10201":{"mat":"PLA Basic","name":"Beige (10201)","color":"#f7e6de","brand":"Bambu Lab","g":0,"hist":[]},"pb-10104":{"mat":"PLA Basic","name":"Light Gray (10104)","color":"#d1d3d5","brand":"Bambu Lab","g":0,"hist":[]},"pb-10400":{"mat":"PLA Basic","name":"Yellow (10400)","color":"#f4ee2a","brand":"Bambu Lab","g":0,"hist":[]},"pb-10402":{"mat":"PLA Basic","name":"Sunflower Yellow (10402)","color":"#fec600","brand":"Bambu Lab","g":0,"hist":[]},"pb-10401":{"mat":"PLA Basic","name":"Gold (10401)","color":"#e4bd68","brand":"Bambu Lab","g":0,"hist":[]},"pb-10301":{"mat":"PLA Basic","name":"Pumpkin Orange (10301)","color":"#ff9016","brand":"Bambu Lab","g":0,"hist":[]},"pb-10300":{"mat":"PLA Basic","name":"Orange (10300)","color":"#ff6a13","brand":"Bambu Lab","g":0,"hist":[]},"pb-10503":{"mat":"PLA Basic","name":"Bright Green (10503)","color":"#becf00","brand":"Bambu Lab","g":0,"hist":[]},"pb-10501":{"mat":"PLA Basic","name":"Bambu Green (10501)","color":"#00ae42","brand":"Bambu Lab","g":0,"hist":[]},"pb-10502":{"mat":"PLA Basic","name":"Mistletoe Green (10502)","color":"#3f8e43","brand":"Bambu Lab","g":0,"hist":[]},"pb-10203":{"mat":"PLA Basic","name":"Pink (10203)","color":"#f55a74","brand":"Bambu Lab","g":0,"hist":[]},"pb-10204":{"mat":"PLA Basic","name":"Hot Pink (10204)","color":"#f5547c","brand":"Bambu Lab","g":0,"hist":[]},"pb-10202":{"mat":"PLA Basic","name":"Magenta (10202)","color":"#ec008c","brand":"Bambu Lab","g":0,"hist":[]},"pb-10200":{"mat":"PLA Basic","name":"Red (10200)","color":"#c12e1f","brand":"Bambu Lab","g":0,"hist":[]},"pb-10205":{"mat":"PLA Basic","name":"Maroon Red (10205)","color":"#9d2235","brand":"Bambu Lab","g":0,"hist":[]},"pb-10700":{"mat":"PLA Basic","name":"Purple (10700)","color":"#5e43b7","brand":"Bambu Lab","g":0,"hist":[]},"pb-10701":{"mat":"PLA Basic","name":"Indigo Purple (10701)","color":"#482960","brand":"Bambu Lab","g":0,"hist":[]},"pb-10605":{"mat":"PLA Basic","name":"Turquoise (10605)","color":"#00b1b7","brand":"Bambu Lab","g":0,"hist":[]},"pb-10603":{"mat":"PLA Basic","name":"Cyan (10603)","color":"#0086d6","brand":"Bambu Lab","g":0,"hist":[]},"pb-10604":{"mat":"PLA Basic","name":"Cobalt Blue (10604)","color":"#0056b8","brand":"Bambu Lab","g":0,"hist":[]},"pb-10601":{"mat":"PLA Basic","name":"Blue (10601)","color":"#0a2989","brand":"Bambu Lab","g":0,"hist":[]},"pb-10800":{"mat":"PLA Basic","name":"Brown (10800)","color":"#9d432c","brand":"Bambu Lab","g":0,"hist":[]},"pb-10802":{"mat":"PLA Basic","name":"Cocoa Brown (10802)","color":"#6f5034","brand":"Bambu Lab","g":0,"hist":[]},"pb-10801":{"mat":"PLA Basic","name":"Bronze (10801)","color":"#847d48","brand":"Bambu Lab","g":0,"hist":[]},"pb-10103":{"mat":"PLA Basic","name":"Gray (10103)","color":"#8e9089","brand":"Bambu Lab","g":0,"hist":[]},"pb-10102":{"mat":"PLA Basic","name":"Silver (10102)","color":"#a6a9aa","brand":"Bambu Lab","g":0,"hist":[]},"pb-10602":{"mat":"PLA Basic","name":"Blue Grey (10602)","color":"#5b6579","brand":"Bambu Lab","g":0,"hist":[]},"pb-10105":{"mat":"PLA Basic","name":"Dark Gray (10105)","color":"#545454","brand":"Bambu Lab","g":0,"hist":[]},"pb-10101":{"mat":"PLA Basic","name":"Black (10101)","color":"#000000","brand":"Bambu Lab","g":0,"hist":[]},"ac-noir":{"mat":"PLA Basic","name":"Noir","color":"#212721","brand":"Anycubic","g":0,"hist":[]},"ac-blanc":{"mat":"PLA Basic","name":"Blanc","color":"#eff0f1","brand":"Anycubic","g":0,"hist":[]},"ac-gris-texture":{"mat":"PLA Basic","name":"Gris Textur\u00e9","color":"#75787b","brand":"Anycubic","g":0,"hist":[]},"ac-rouge":{"mat":"PLA Basic","name":"Rouge","color":"#ce3845","brand":"Anycubic","g":0,"hist":[]},"ac-bleu":{"mat":"PLA Basic","name":"Bleu","color":"#003594","brand":"Anycubic","g":0,"hist":[]},"ac-beige":{"mat":"PLA Basic","name":"Beige","color":"#d4b996","brand":"Anycubic","g":0,"hist":[]},"ac-rose-peche":{"mat":"PLA Basic","name":"Rose P\u00eache","color":"#ffc196","brand":"Anycubic","g":0,"hist":[]},"ac-vert-printemps":{"mat":"PLA Basic","name":"Vert Printemps","color":"#89a84f","brand":"Anycubic","g":0,"hist":[]},"ac-turquoise":{"mat":"PLA Basic","name":"Turquoise Tropical","color":"#009cbd","brand":"Anycubic","g":0,"hist":[]},"ac-violet-inter":{"mat":"PLA Basic","name":"Violet Interstellaire","color":"#5b618f","brand":"Anycubic","g":0,"hist":[]},"ac-jaune":{"mat":"PLA Basic","name":"Jaune","color":"#f3e500","brand":"Anycubic","g":0,"hist":[]},"ac-orange":{"mat":"PLA Basic","name":"Orange","color":"#ff7f32","brand":"Anycubic","g":0,"hist":[]},"ac-vert":{"mat":"PLA Basic","name":"Vert","color":"#009639","brand":"Anycubic","g":0,"hist":[]},"ac-transparent":{"mat":"PLA Basic","name":"Transparent","color":"#ffffff","brand":"Anycubic","g":0,"hist":[]},"ac-cyan":{"mat":"PLA Basic","name":"Cyan","color":"#23a3c7","brand":"Anycubic","g":0,"hist":[]},"ac-gris":{"mat":"PLA Basic","name":"Gris","color":"#b1b3b3","brand":"Anycubic","g":0,"hist":[]},"ac-magenta":{"mat":"PLA Basic","name":"Magenta","color":"#cf4f80","brand":"Anycubic","g":0,"hist":[]},"ac-marron":{"mat":"PLA Basic","name":"Marron","color":"#927968","brand":"Anycubic","g":0,"hist":[]},"ac-violet":{"mat":"PLA Basic","name":"Violet","color":"#6a6dcd","brand":"Anycubic","g":0,"hist":[]},"ac-rose":{"mat":"PLA Basic","name":"Rose","color":"#ff8da1","brand":"Anycubic","g":0,"hist":[]},"ac-argent-texture":{"mat":"PLA Basic","name":"Argent Textur\u00e9","color":"#8a8d8f","brand":"Anycubic","g":0,"hist":[]},"ac-bronze":{"mat":"PLA Basic","name":"Bronze","color":"#7c4d3a","brand":"Anycubic","g":0,"hist":[]},"ac-vert-olive":{"mat":"PLA Basic","name":"Vert Olive","color":"#658946","brand":"Anycubic","g":0,"hist":[]},"ac-or":{"mat":"PLA Basic","name":"Or","color":"#ffb81c","brand":"Anycubic","g":0,"hist":[]},"ac-rouge-texture":{"mat":"PLA Basic","name":"Rouge Textur\u00e9","color":"#ef3340","brand":"Anycubic","g":0,"hist":[]},"ac-rose-mia":{"mat":"PLA Basic","name":"Rose Mia","color":"#fad6c6","brand":"Anycubic","g":0,"hist":[]},"ac-blanc-mia":{"mat":"PLA Basic","name":"Blanc Mia","color":"#f1e9e0","brand":"Anycubic","g":0,"hist":[]},"ac-gris-clair":{"mat":"PLA Basic","name":"Gris Clair","color":"#dad9db","brand":"Anycubic","g":0,"hist":[]},"ac-bleu-gris":{"mat":"PLA Basic","name":"Bleu Gris","color":"#768692","brand":"Anycubic","g":0,"hist":[]}};
+let store = null, listener = null;
+const valid = o => !!o && typeof o === "object" && !Array.isArray(o) && Object.entries(o).every(([id,f]) => /^[A-Za-z0-9_-]+$/.test(id) && f && typeof f.mat === "string" && typeof f.name === "string" && Number.isInteger(f.g) && f.g >= 0 && (f.hist === undefined || Array.isArray(f.hist)));
+function emit(){ if (listener) listener(Object.entries(store).map(([id,f]) => ({id, ...f, brand: f.brand || ""}))); }
+function persist(next){ localStorage.setItem(KEY, JSON.stringify(next)); store = next; emit(); }
+function reload(){ const raw = localStorage.getItem(KEY); if (raw === null) return; const o = JSON.parse(raw); if (valid(o)) store = o; }
+function refresh(){ if (!db) return; reload(); emit(); }
+addEventListener("storage", refresh);
+addEventListener("pageshow", refresh);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+function ref(id){ return {
+  id,
+  get: async () => { reload(); return {exists: id in store, data: () => store[id]}; },
+  set: async d => { reload(); persist({...store, [id]: d}); },
+  update: async d => { reload(); persist({...store, [id]: {...store[id], ...d}}); },
+  delete: async () => { reload(); const n = {...store}; delete n[id]; persist(n); }
+}; }
+const localDb = {doc: p => ref(p.split("/")[1]), collection: () => ({doc: () => ref("r" + Date.now().toString(36) + Math.random().toString(36).slice(2,6))})};
+async function saveFile({filename, data}){
+  const file = new File([data], filename, {type: data.type});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { return await navigator.share({files: [file]}); }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$("backup").onclick = async () => {
+  try { reload(); await saveFile({filename: "stock-filament.json", data: new Blob([JSON.stringify(store)], {type: "application/json"})}); }
+  catch (e) { say("La sauvegarde a échoué. Réessaie."); }
+};
+let incoming = null;
+$("restore").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  try { const o = JSON.parse(await file.text()); if (!valid(o)) throw 0; incoming = o; $("restore-ok").hidden = false; }
+  catch (err) { incoming = null; $("restore-ok").hidden = true; say("Ce fichier n'est pas une sauvegarde de ton stock."); }
+};
+$("restore-ok").onclick = () => {
+  try { persist(incoming); $("restore-ok").hidden = true; say("Stock restauré."); }
+  catch (e) { say("La restauration a échoué."); }
+};
+
+listener = list => { items = list.sort((a,b) => title(a).localeCompare(title(b), "fr")); render(); };
+try {
+  const raw = localStorage.getItem(KEY);
+  const FLAG = KEY + "-seeded";
+  if (raw === null) persist(SEED);
+  else {
+    const o = JSON.parse(raw); if (!valid(o)) throw 0; store = o;
+    const done = JSON.parse(localStorage.getItem(FLAG) || "null") || Object.keys(SEED).filter(k => k.startsWith("pb-"));
+    const add = Object.keys(SEED).filter(k => !done.includes(k) && !(k in o));
+    if (add.length) persist({...o, ...Object.fromEntries(add.map(k => [k, SEED[k]]))});
+  }
+  localStorage.setItem(FLAG, JSON.stringify(Object.keys(SEED)));
+  db = localDb; dl = {save: saveFile};
+  $("new").disabled = $("scan").disabled = false;
+  emit();
+  if (pending) fromHash(pending);
+} catch (e) {
+  $("total").textContent = "—"; $("count").textContent = "Impossible de lire le stock sur ce téléphone. Quitte la navigation privée, puis rouvre l'appli."; $("backup").disabled = true;
+}
+</script>
+</body>
+</html>
